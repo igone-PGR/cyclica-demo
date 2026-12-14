@@ -43,7 +43,7 @@
     evo: { vars: ['load', 'rpe', 'hrv'], period: 28, cycleVar: 'rpeRel' },
     cal: { mode: 'mes', month: 11, year: 2026, sel: null },
     sort: 'risk',
-    modal: null, newSession: null, photo: null, logged: [],
+    modal: null, newSession: null, newPlan: null, photo: null, logged: [],
     privacy: {
       Entrenamiento: [true, true, true], Ciclo: [true, true, true], Síntomas: [true, false, true],
       Recuperación: [true, true, true], Nutrición: [false, true, true], Analíticas: [false, false, true],
@@ -158,7 +158,7 @@
      ========================================================= */
   const SIDE_NOTES = {
     inicio: ['Una visión global', 'Entrenamiento, salud menstrual, recuperación y alertas en una sola pantalla. Nada de consejos genéricos: solo patrones de Paula.'],
-    calendario: ['Un único calendario', 'Las sesiones importadas de TrainingPeaks e Intervals.icu, o creadas por la entrenadora en Cyclica, conviven con el ciclo y los síntomas.'],
+    calendario: ['Un único calendario', 'Entrenamientos (importados o creados en Cyclica), pautas de alimentación, ciclo y síntomas, todo en el mismo sitio.'],
     registro: ['Menos de 30 segundos', 'Un registro diario rápido: sensaciones, fatiga, descanso, esfuerzo, síntomas y sangrado.'],
     evolucion: ['Cruzar variables', 'Carga, esfuerzo, recuperación y ciclo sobre la misma línea de tiempo, para descubrir patrones individuales.'],
     nutricion: ['Su pauta, en un solo sitio', 'La deportista sigue la pauta de su nutricionista y registra comidas con una foto. Nunca ve calorías: la estimación la revisa la profesional.'],
@@ -200,7 +200,7 @@
       </div>
       <h1 class="screen-title" style="margin-top:18px">Hola, Paula</h1>
       <div class="screen-sub">Viernes, 18 de diciembre</div>
-      ${newSessionNotice()}
+      ${newSessionNotice()}${newPlanNotice()}
 
       <div class="card" data-tour="ring">
         <div class="ring-wrap">
@@ -327,8 +327,8 @@
     if (!d) return `<div class="cal-day out"><span class="n">${dt.getDate()}</span></div>`;
     const isToday = d.date === C.iso(C.TODAY);
     const sel = state.cal.sel === d.date;
-    const isNew = d.training && d.training.isNew;
-    return `<button class="cal-day ${out ? 'out' : ''} ${isToday ? 'today' : ''} ${sel ? 'sel' : ''} ${isNew ? 'new' : ''}" data-day="${d.date}">${isNew ? '<span class="new-dot"></span>' : ''}
+    const isNew = (d.training && d.training.isNew) || (C.PLANS[d.date] && C.PLANS[d.date].isNew);
+    return `<button class="cal-day ${out ? 'out' : ''} ${isToday ? 'today' : ''} ${sel ? 'sel' : ''} ${isNew ? 'new' : ''}" data-day="${d.date}">${isNew || (C.PLANS[d.date] && C.PLANS[d.date].isNew) ? '<span class="new-dot"></span>' : ''}${C.PLANS[d.date] ? '<span class="plan-mark" title="Pauta de alimentación">' + ic('nutricion') + '</span>' : ''}
       <span class="n">${dt.getDate()}</span>
       ${d.training ? `<span class="tr ${d.future ? 'planned' : ''}">${ic(d.training.icon)}<span>${d.training.dur}′</span></span>` : '<span class="tr" style="height:22px"></span>'}
       <span class="dots">${d.bleeding ? Array.from({ length: Math.min(d.bleeding, 3) }, () => '<i class="blood"></i>').join('') : ''}${d.symptoms.map(() => '<i class="sym"></i>').join('')}</span>
@@ -346,6 +346,7 @@
         <h3>${ic('entreno')}Entrenamiento</h3>
         ${t ? `${t.isNew ? `<div class="pill lima" style="margin:8px 0 4px">${ic('bell')} Nueva · añadida por ${t.by}</div>` : ''}${t.title ? `<div style="font-weight:700;margin:6px 0 2px">${t.title}</div>` : ''}<div class="kv"><span>${t.type}</span><b>${t.dur} min</b></div>${t.rpeTarget ? `<div class="kv"><span>RPE objetivo</span><b>${t.rpeTarget}/10</b></div>` : `<div class="kv"><span>Carga</span><b>${t.load}</b></div><div class="kv"><span>RPE</span><b>${t.rpe ?? '—'}</b></div>`}${t.structure ? `<div class="structure">${t.structure}</div>` : ''}${t.note ? `<div class="coach-note">${ic('message-square')}<span><b>${t.by.split(' ')[0]}:</b> ${t.note}</span></div>` : ''}<div class="tiny muted" style="margin-top:6px">${t.planned ? 'Planificada' : 'Completada'} · ${srcLabel(t)}</div>` : '<div class="small muted" style="margin-top:6px">Día de descanso</div>'}
       </div>
+      ${C.PLANS[d.date] ? `<div class="card"><h3>${ic('nutricion')}Pauta de alimentación</h3>${C.PLANS[d.date].isNew ? `<div class="pill lima" style="margin:8px 0 4px">${ic('bell')} Nueva · de ${C.PLANS[d.date].by}</div>` : ''}<div class="small" style="margin:6px 0 2px"><b>${C.PLANS[d.date].title}</b></div>${C.PLANS[d.date].meals.map((m) => `<div class="kv"><span>${m.t}</span><span class="small muted" style="text-align:right;max-width:60%">${m.items}</span></div>`).join('')}</div>` : ''}
       ${d.future ? '' : `<div class="card">
         <h3>${ic('recuperacion')}Recuperación y sensaciones</h3>
         <div class="kv"><span>Sueño</span><b>${fmt(d.sleepH, 1)} h · ${d.sleepQ}/10</b></div>
@@ -526,7 +527,7 @@
   function scrNutricion() {
     const m = { p: 23, c: 49, f: 28 };
     return `<a href="#/mas" class="backlink">${ic('chevron-left')}Más</a>
-      <h1 class="screen-title">Nutrición</h1><div class="screen-sub">Hoy · sesión de series por la mañana</div>
+      <h1 class="screen-title">Nutrición</h1><div class="screen-sub">Hoy · sesión de series por la mañana</div>${newPlanNotice(true)}
       <div class="card" data-tour="ea">
         <h3>${ic('disp-energetica')}Disponibilidad energética</h3>
         <div class="ea-scale"><div>Adecuada</div><div class="on">Vigilar</div><div>Baja</div></div>
@@ -538,10 +539,11 @@
         ${macroRows(m, C.PLAN)}
         <div class="tiny muted" style="margin-top:8px">La línea negra marca el objetivo de tu plan.</div>
       </div>
+      ${state.newPlan ? mealPlanCard(false, C.PLANS[state.newPlan], 'Pauta del ' + dayName(state.newPlan)) : ''}${state.newPlan ? '<div style="height:12px"></div>' : ''}
       ${mealPlanCard(false)}
       <div class="section-title"><h2>Comidas registradas</h2><button class="btn sm" data-act="photo" data-tour="photo">${ic('camera')}Registrar con foto</button></div>
       <div class="card">${[...state.logged, ...C.REVIEW.filter((r) => r.who === 'paula').slice().reverse()].map((ml) => `<div class="meal"><div class="ph">${mealArt(ml.img)}</div><div><div class="row between"><b>${ml.t}</b><span class="mono tiny muted">${ml.time.replace('hoy · ', '')}</span></div><div class="small muted">${ml.name}</div><div class="macro-bar" style="margin-top:6px"><span style="width:${ml.c}%;background:var(--brand-violeta)"></span><span style="width:${ml.p}%;background:var(--brand-burdeos)"></span><span style="width:${ml.f}%;background:var(--brand-lila)"></span></div><div style="margin-top:6px">${ml.status === 'pending' ? '<span class="pill ghost">Pendiente de revisión</span>' : `<span class="pill" style="color:var(--risk-green)">${ic('check')} Revisada por Laura</span>`}</div></div></div>`).join('')}</div>
-      <div class="pill ghost" style="margin-top:12px">${ic('link')} Plan de tu nutricionista · sincronizado con INDYA</div>`;
+      <div class="pill ghost" style="margin-top:12px">${ic('nutricion')} Pautas creadas por tu nutricionista en Cyclica</div>`;
   }
 
 
@@ -630,17 +632,18 @@
   /* =========================================================
      RECORRIDO 2 · Pauta de la nutricionista y foto de comida
      ========================================================= */
-  function mealPlanCard(pro) {
-    const P2 = C.MEAL_PLAN;
+  function mealPlanCard(pro, plan, heading) {
+    const P2 = plan || C.MEAL_PLAN;
     const showK = pro && can('kcal');
-    return `<div class="card" ${pro ? '' : 'data-tour="pauta"'}>
-      <div class="card-head"><h3>${ic('nutricion')}${pro ? 'Pauta de alimentación' : 'Tu pauta de hoy'}</h3><span class="pill">${P2.title}</span></div>
+    return `<div class="card ${P2.isNew ? 'plan-new' : ''}" ${pro ? '' : 'data-tour="pauta"'}>
+      <div class="card-head"><h3>${ic('nutricion')}${heading || (pro ? 'Pauta de alimentación' : 'Tu pauta de hoy')}</h3><span class="pill">${P2.title}</span></div>
       ${P2.meals.map((m) => `<div class="plan-row ${m.done && !pro ? 'done' : ''}">
         <span class="mono tiny muted" style="width:42px">${m.time}</span>
         <span style="flex:1"><b class="small">${m.t}</b><span class="small muted" style="display:block">${m.items}</span></span>
         ${showK ? `<span class="mono small">${m.kcal} kcal</span>` : pro ? '' : `<span class="check">${m.done ? ic('check') : ''}</span>`}
       </div>`).join('')}
-      <div class="row between" style="margin-top:10px"><span class="tiny muted">De ${P2.by} · actualizada el ${P2.updated}${showK ? ` · total <b class="mono">${fmt(P2.kcal)} kcal</b>` : ''}</span>${pro && can('planEdit') ? `<button class="btn ghost sm" data-act="save-plan">${ic('pencil')}Editar pauta</button>` : ''}</div>
+      ${P2.note ? `<div class="coach-note">${ic('message-square')}<span><b>${P2.by.split(' ')[0]}:</b> ${P2.note}</span></div>` : ''}
+      <div class="row between" style="margin-top:10px"><span class="tiny muted">Creada en Cyclica por ${P2.by} · ${P2.updated}${showK ? ` · total <b class="mono">${fmt(P2.kcal)} kcal</b>` : ''}</span>${pro && can('planEdit') ? `<button class="btn ghost sm" data-act="new-plan">${ic('pencil')}Editar pauta</button>` : ''}</div>
     </div>`;
   }
   function reviewCard(r, showWho) {
@@ -660,7 +663,7 @@
   function reviewList(id, staticOnly, grid) {
     const list = C.REVIEW.filter((r) => !id || r.who === id);
     const pend = list.filter((r) => r.status === 'pending').length;
-    return `<div class="card" data-tour="review"><div class="card-head"><h3>${ic('camera')}Comidas por revisar</h3><span class="pill ${pend ? 'burdeos' : ''}">${pend} pendientes</span></div>
+    return `<div class="card" data-tour="review"><div class="card-head"><h3>${ic('camera')}Comidas por revisar</h3><span class="pill ${pend ? 'burdeos' : ''}">${pend} ${pend === 1 ? 'pendiente' : 'pendientes'}</span></div>
       <div class="${grid ? 'review-grid' : ''}">${list.map((r) => reviewCard(r, !id)).join('')}</div>
       <div class="tiny muted" style="margin-top:8px">La estimación por foto es orientativa. La nutricionista la valida o la ajusta; la deportista solo ve el reparto, nunca las calorías.</div></div>`;
   }
@@ -671,7 +674,7 @@
     const adh = Math.round(avg(Object.values(T).map((x) => x.adherence)));
     const eaColor = { Adecuada: 'var(--risk-green)', Vigilar: 'var(--risk-orange)', Baja: 'var(--risk-red)' };
     return `<div class="eyebrow">Panel de nutrición · ${PRO_USER.nutricionista.name}</div>
-      <h1 style="margin-top:6px">Nutrición del grupo</h1><div class="sub">6 deportistas · pautas, disponibilidad energética y comidas por revisar</div>
+      <div class="row between"><h1 style="margin-top:6px">Nutrición del grupo</h1><button class="btn" data-act="new-plan">${ic('plus')}Nueva pauta</button></div><div class="sub">6 deportistas · pautas, disponibilidad energética y comidas por revisar</div>
       <div class="summary-row">
         <div class="sum-card"><span style="color:var(--brand-burdeos)">${ic('camera')}</span><div><div class="n">${pend}</div><div class="small">Comidas por revisar</div></div></div>
         <div class="sum-card"><div class="light" style="background:var(--risk-red)"></div><div><div class="n">${eaCount('Baja')}</div><div class="small">Disponibilidad <b>baja</b></div></div></div>
@@ -688,7 +691,7 @@
             <td><span class="mono small">${fmt(n.kcalIn)} / ${fmt(n.kcalTarget)}</span><div class="tiny ${pct < 85 ? 'trend-down' : 'muted'}">${pct} % del objetivo</div></td>
             <td><span class="row small" style="gap:6px"><span class="status-dot" style="background:${eaColor[n.ea]}"></span><b>${n.ea}</b></span><span class="mono tiny muted">${n.eaVal} kcal/kg MLG</span></td>
             <td>${riskPill(a.risk)}</td></tr>`; }).join('')}</tbody></table>
-          <div class="tiny muted" style="margin-top:10px">Pulsa una deportista para ver y editar su pauta. Pautas sincronizables con INDYA.</div></div>
+          <div class="tiny muted" style="margin-top:10px">Pulsa una deportista para ver o crear su pauta. Las pautas se crean en Cyclica; INDYA se puede vincular de forma opcional.</div></div>
         <div class="span-12">${reviewList(null, false, true)}</div>
       </div>`;
   }
@@ -706,6 +709,74 @@
          <div class="disclaimer" style="margin-top:12px">${ic('info')}<span>Es una estimación orientativa. Laura la revisará y te avisará si hay que ajustar algo.</span></div>
          <button class="btn block" style="margin-top:14px" data-act="photo-save">${ic('check')}Guardar comida</button>`;
     return `<div class="sheet" id="sheet"><div class="grab"></div><div class="row between" style="margin-bottom:10px"><h2 style="font-size:18px">Registrar comida</h2><button class="btn ghost sm" data-act="photo-close">${ic('x')}</button></div>${body}</div>`;
+  }
+
+
+  /* =========================================================
+     RECORRIDO 3 · La nutricionista crea una pauta en Cyclica
+     ========================================================= */
+  C.PLANS = C.PLANS || {};
+  const dayName = (iso) => { const d = P.days.find((x) => x.date === iso); return `${DOWL[d.d.getDay()]} ${d.d.getDate()}`; };
+  const planDraft = {
+    date: '2026-12-22', title: 'Día de series · más hidratos', kcal: 2850, c: 58, p: 20, f: 22, repeat: true,
+    note: 'Prioriza los hidratos antes y después de las series. Si tienes poco apetito, toma el batido igualmente.',
+    meals: [
+      { t: 'Desayuno', time: '07:30', items: 'Avena (70 g) con leche, plátano y miel', kcal: 560 },
+      { t: 'Antes de entrenar', time: '09:15', items: 'Tostada blanca con mermelada y zumo', kcal: 260 },
+      { t: 'Recuperación', time: '11:00', items: 'Batido de leche, cacao y plátano + barrita de cereales', kcal: 420 },
+      { t: 'Comida', time: '14:00', items: 'Arroz (110 g) con pollo, verduras y aceite de oliva', kcal: 800 },
+      { t: 'Merienda', time: '17:30', items: 'Bocadillo de pavo y queso fresco + fruta', kcal: 330 },
+      { t: 'Cena', time: '21:00', items: 'Salmón, patata cocida y ensalada', kcal: 480 },
+    ],
+  };
+  function newPlanNotice(inNutrition) {
+    if (!state.newPlan) return '';
+    return `<button class="notice" data-act="${inNutrition ? 'open-day' : 'go-nutri'}" data-v="${state.newPlan}">
+      <span class="notice-ic">${ic('nutricion')}</span>
+      <span style="flex:1;text-align:left"><b>Laura ha creado tu pauta</b><span class="tiny" style="display:block;opacity:.8">Para el ${dayName(state.newPlan)} · ${C.PLANS[state.newPlan].title}</span></span>
+      ${ic('chevron-right')}</button>`;
+  }
+  function planModal() {
+    const d = P.days.find((x) => x.date === planDraft.date);
+    const dates = P.days.filter((x) => x.future).slice(0, 14);
+    const tot = planDraft.meals.reduce((a, m) => a + (+m.kcal || 0), 0);
+    const exK = d.training ? Math.round(d.training.dur * 11) : 0;
+    const series = d.training && /Series|Cuestas/.test(d.training.type);
+    return `<div class="modal-back" data-act="close-modal"></div>
+    <div class="modal" role="dialog" aria-label="Nueva pauta">
+      <div class="row between"><div><div class="eyebrow">Nutrición · Paula Ruiz</div><h2 style="font-size:22px;margin-top:4px">Nueva pauta de alimentación</h2></div><button class="btn ghost sm" data-act="close-modal">${ic('x')}</button></div>
+      <div class="modal-grid">
+        <div>
+          <label class="flabel">Día</label>
+          <div class="date-strip">${dates.map((x) => `<button class="date-chip ${x.date === planDraft.date ? 'on' : ''}" data-act="plan-date" data-v="${x.date}"><span>${DOWL[x.d.getDay()].slice(0, 2)}</span><b>${x.d.getDate()}</b><i style="background:${phaseFill(x.phase)}"></i><em class="dc-tr">${x.training ? ic(x.training.icon) : '·'}</em></button>`).join('')}</div>
+          <label class="check-row"><button class="switch ${planDraft.repeat ? 'on' : ''}" data-act="plan-repeat"></button><span class="small">Repetir en todos los días de series de las próximas 2 semanas</span></label>
+          <label class="flabel">Nombre de la pauta</label><input class="finput" data-plan="title" value="${planDraft.title}">
+          <div class="row" style="gap:10px">
+            <div style="flex:1.3"><label class="flabel">Energía objetivo</label><div class="row" style="gap:6px"><input class="finput" type="number" data-plan="kcal" value="${planDraft.kcal}"><span class="small muted">kcal</span></div></div>
+            ${[['c', 'Hidratos'], ['p', 'Proteína'], ['f', 'Grasas']].map(([k, l]) => `<div style="flex:1"><label class="flabel">${l}</label><div class="row" style="gap:4px"><input class="finput" type="number" data-plan="${k}" value="${planDraft[k]}"><span class="small muted">%</span></div></div>`).join('')}
+          </div>
+          <label class="flabel">Comidas</label>
+          <div class="meal-editor">${planDraft.meals.map((m, i) => `<div class="me-row">
+            <input class="finput mono" data-meal="${i}" data-k="time" value="${m.time}" style="width:68px">
+            <input class="finput" data-meal="${i}" data-k="t" value="${m.t}" style="width:140px;font-weight:700">
+            <input class="finput" data-meal="${i}" data-k="items" value="${m.items}" style="flex:1">
+            <input class="finput mono" type="number" data-meal="${i}" data-k="kcal" value="${m.kcal}" style="width:78px">
+            <button class="btn ghost sm" data-act="meal-del" data-v="${i}" aria-label="Quitar">${ic('x')}</button></div>`).join('')}</div>
+          <div class="row between" style="margin-top:8px"><button class="btn ghost sm" data-act="meal-add">${ic('plus')}Añadir comida</button><span class="small">Total <b class="mono" id="plan-tot">${fmt(tot)}</b> / <span class="mono">${fmt(planDraft.kcal)} kcal</span></span></div>
+          <label class="flabel">Nota para Paula</label><input class="finput" data-plan="note" value="${planDraft.note}">
+        </div>
+        <aside class="ctx">
+          <div class="eyebrow">Contexto de Paula ese día</div>
+          <div class="ctx-row">${ic('entreno')}<span>${d.training ? `<b>${d.training.title || d.training.type}</b> · ${d.training.dur}′<span class="tiny muted" style="display:block">${srcLabel(d.training)} · gasto estimado ≈ <span class="mono">${fmt(exK)} kcal</span></span>` : '<b>Descanso</b>'}</span></div>
+          <div class="ctx-row"><span class="wk-ph" style="background:${phaseFill(d.phase)}"></span><span><b>Día ${d.cycleDay} · fase ${C.PHASES[d.phase].label.toLowerCase()}</b><span class="tiny muted" style="display:block">Según su ciclo previsto</span></span></div>
+          <div class="ctx-row">${ic('disp-energetica')}<span>Disponibilidad energética <b>Vigilar</b><span class="tiny muted" style="display:block">Media 14 días: <span class="mono">28,6 kcal/kg MLG</span>. Ingesta al 71 % del objetivo.</span></span></div>
+          <div class="ctx-row">${ic('patrones')}<span>${series ? 'En sus datos, los días de series con menos hidratos de lo planificado, su fatiga del día siguiente es 1,4 puntos mayor.' : 'Sin patrones nutricionales destacados para este tipo de día.'}</span></div>
+          <div class="ctx-row">${ic('reds')}<span>Estado REDs ${riskPill('orange')}</span></div>
+          <div class="tiny muted" style="margin-top:8px">La pauta se crea y se gestiona en Cyclica. Si la nutricionista usa INDYA, se puede vincular de forma opcional.</div>
+        </aside>
+      </div>
+      <div class="row" style="justify-content:flex-end;gap:8px;margin-top:16px"><button class="btn ghost" data-act="close-modal">Cancelar</button><button class="btn" data-act="save-plan-new">${ic('send')}Guardar y enviar a Paula</button></div>
+    </div>`;
   }
 
   /* ---------- Panel REDs ---------- */
@@ -786,7 +857,7 @@
     const links = state.profile === 'club'
       ? [['federacion', 'Resumen del grupo', 'evolucion'], ['conexiones-pro', 'Conexiones', 'link']]
       : state.profile === 'nutricionista'
-        ? [['equipo', 'Panel de nutrición', 'nutricion'], ['deportista/paula/nutricion', 'Ficha de Paula', 'registro'], ['conexiones-pro', 'Conexiones', 'link']]
+        ? [['equipo', 'Panel de nutrición', 'nutricion'], ['deportista/paula/nutricion', 'Pauta de Paula', 'registro'], ['conexiones-pro', 'Conexiones', 'link']]
         : state.profile === 'entrenador'
           ? [['equipo', 'Equipo', 'profesional'], ['deportista/paula/calendario', 'Planificación de Paula', 'calendario'], ['deportista/paula/resumen', 'Ficha de Paula', 'registro'], ['conexiones-pro', 'Conexiones', 'link']]
           : [['equipo', 'Equipo', 'profesional'], ['deportista/paula/resumen', 'Ficha de Paula', 'registro'], ['conexiones-pro', 'Conexiones', 'link']];
@@ -797,7 +868,7 @@
         <div class="who"><span class="avatar" style="background:var(--brand-burdeos)">${u.initials}</span><div><b class="small">${u.name}</b><div class="tiny muted">${u.role}</div></div></div>
       </aside>
       <main class="pro-main fade-in">${body}</main>
-    </div>${state.modal === 'session' ? sessionModal() : ''}${state.proToast ? `<div class="pro-toast">${state.proToast}</div>` : ''}`;
+    </div>${state.modal === 'session' ? sessionModal() : ''}${state.modal === 'plan' ? planModal() : ''}${state.proToast ? `<div class="pro-toast">${state.proToast}</div>` : ''}`;
   }
 
   function scrEquipo() {
@@ -868,18 +939,18 @@
           <div class="kv"><span>Gasto del ejercicio</span><b>${fmt(avg(pastA.slice(-14).map((d) => d.exKcal)))} kcal</b></div>
           <div class="kv"><span>Disponibilidad energética</span><b>${fmt(avg(pastA.slice(-14).map((d) => d.ea)), 1)} kcal/kg MLG</b></div>
           <div class="kv"><span>Objetivo del plan</span><b>${fmt(C.PLAN.kcal)} kcal</b></div></div>`;
-      const editor = `<div class="card span-6 plan-editor"><div class="card-head"><h3>${ic('registro')}Editor del plan</h3><span class="pill">Sincroniza con INDYA</span></div>
+      const editor = `<div class="card span-6 plan-editor"><div class="card-head"><h3>${ic('registro')}Objetivos del plan</h3><button class="btn sm" data-act="new-plan">${ic('plus')}Nueva pauta</button></div>
           <div class="row between"><span>Energía objetivo</span><span><input type="number" value="${C.PLAN.kcal}"> kcal</span></div>
           <div class="row between"><span>Hidratos</span><span><input type="number" value="${C.PLAN.c}"> %</span></div>
           <div class="row between"><span>Proteína</span><span><input type="number" value="${C.PLAN.p}"> %</span></div>
           <div class="row between"><span>Grasas</span><span><input type="number" value="${C.PLAN.f}"> %</span></div>
-          <button class="btn sm" data-act="save-plan" style="margin-top:8px">${ic('check')}Guardar plan</button></div>`;
+          <div class="row" style="gap:8px;margin-top:8px"><button class="btn ghost sm" data-act="save-plan" style="white-space:nowrap">${ic('check')}Guardar</button><span class="tiny muted">Las pautas se crean en Cyclica. INDYA se puede vincular de forma opcional.</span></div></div>`;
       content = `<div class="pro-grid">
         <div class="card span-6"><h3>${ic('disp-energetica')}Disponibilidad energética</h3><div class="ea-scale"><div class="${a.risk === 'green' ? 'on' : ''}">Adecuada</div><div class="${['yellow', 'orange'].includes(a.risk) ? 'on' : ''}">Vigilar</div><div class="${a.risk === 'red' ? 'on' : ''}">Baja</div></div><div class="formula">DE = (energía ingerida − energía del ejercicio) / masa libre de grasa</div></div>
         <div class="card span-6"><h3>${ic('nutricion')}Macros de hoy vs. plan</h3>${macroRows(m, C.PLAN)}</div>
         ${can('kcal') ? kcalCard : `<div class="card span-6">${lockBox(kcalCard.replace('card span-6', ''), 'Las calorías solo las ve la nutricionista')}</div>`}
         ${can('planEdit') ? editor : `<div class="card span-6">${lockBox(editor.replace('card span-6 plan-editor', ''), 'Solo la nutricionista edita el plan')}</div>`}
-        <div class="span-7">${mealPlanCard(true)}</div>
+        <div class="span-7">${state.newPlan ? mealPlanCard(true, C.PLANS[state.newPlan], 'Pauta del ' + dayName(state.newPlan)) : ''}${state.newPlan ? '<div style="height:14px"></div>' : ''}${mealPlanCard(true, null, 'Pauta de hoy')}</div>
         <div class="span-5">${can('kcal') ? reviewList(a.id) : `<div class="card">${lockBox(reviewList(a.id, true), 'Solo la nutricionista revisa las estimaciones de las fotos')}</div>`}</div>
       </div>`;
     } else if (tab === 'reds') {
@@ -1058,8 +1129,24 @@
     } else if (a === 'priv') {
       const arr = state.privacy[t.dataset.k]; arr[+t.dataset.i] = !arr[+t.dataset.i]; t.classList.toggle('on');
     } else if (a === 'sort') { state.sort = v; rerender(); }
-    else if (a === 'save-plan') { t.innerHTML = `${ic('check')}Plan guardado y enviado a INDYA`; }
+    else if (a === 'save-plan') { t.innerHTML = `${ic('check')}Objetivos guardados`; }
     else if (a === 'tour') { window.CycTour.start(); }
+    else if (a === 'new-plan') { state.modal = 'plan'; rerender(); }
+    else if (a === 'plan-date') { planDraft.date = v; rerender(); }
+    else if (a === 'plan-repeat') { planDraft.repeat = !planDraft.repeat; t.classList.toggle('on'); }
+    else if (a === 'meal-add') { planDraft.meals.push({ t: 'Nueva comida', time: '19:00', items: '', kcal: 0 }); rerender(); }
+    else if (a === 'meal-del') { planDraft.meals.splice(+v, 1); rerender(); }
+    else if (a === 'save-plan-new') {
+      Object.keys(C.PLANS).forEach((k) => { C.PLANS[k].isNew = false; });
+      const meals = planDraft.meals.map((m) => ({ ...m, kcal: +m.kcal || 0, done: false }));
+      const base = { title: planDraft.title, by: 'Laura Benítez', kcal: +planDraft.kcal, updated: 'hoy', meals, note: planDraft.note };
+      C.PLANS[planDraft.date] = { ...base, isNew: true };
+      if (planDraft.repeat) P.days.filter((x) => x.future && x.date !== planDraft.date && x.training && /Series/.test(x.training.type)).slice(0, 3).forEach((x) => { C.PLANS[x.date] = { ...base }; });
+      state.newPlan = planDraft.date; state.modal = null;
+      state.proToast = `${ic('circle-check')}<span><b>Pauta enviada a Paula</b><span class="tiny" style="display:block;opacity:.75">La verá en Nutrición, en su inicio y en su calendario</span></span><button class="btn sm" data-act="see-athlete-nutri">Ver cómo la ve Paula ${ic('arrow-right')}</button>`;
+      rerender();
+      clearTimeout(window._pt); window._pt = setTimeout(() => { state.proToast = null; $('.pro-toast')?.remove(); }, 9000);
+    } else if (a === 'see-athlete-nutri' || a === 'go-nutri') { state.proToast = null; location.hash = '#/nutricion'; }
     else if (a === 'new-session') { draft.date = v; state.modal = 'session'; rerender(); }
     else if (a === 'close-modal') { state.modal = null; rerender(); }
     else if (a === 'draft-date') { draft.date = v; rerender(); }
@@ -1095,6 +1182,13 @@
     }
   });
   document.addEventListener('input', (e) => {
+    const pk = e.target.dataset.plan;
+    if (pk) { planDraft[pk] = e.target.value; return; }
+    if (e.target.dataset.meal !== undefined) {
+      planDraft.meals[+e.target.dataset.meal][e.target.dataset.k] = e.target.value;
+      const el = $('#plan-tot'); if (el) el.textContent = fmt(planDraft.meals.reduce((a2, m) => a2 + (+m.kcal || 0), 0));
+      return;
+    }
     const dk = e.target.dataset.draft;
     if (dk) { draft[dk] = e.target.value; if (dk === 'rpe') $('#rpe-v').textContent = e.target.value + '/10'; return; }
     const k = e.target.dataset.reg;
