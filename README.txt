@@ -8,7 +8,7 @@ CÓMO ABRIRLA
 
 CÓMO PRESENTARLA
 - Barra superior "Ver como": cambia entre Deportista, Entrenador/a, Nutricionista,
-  Profesional sanitario y Club. Cada perfil ve cosas distintas.
+  Profesional sanitario y Federaciones y/o servicios médicos. Cada perfil ve cosas distintas.
 - Botón "Modo recorrido": tour guiado de 8 pasos por la historia de Paula.
   Avanza con las flechas del teclado (← →) o con los botones. Esc para salir.
 - Para grabar un vídeo: pon el navegador a pantalla completa (F11), inicia el modo
@@ -19,7 +19,7 @@ QUÉ HAY
 - Deportista (marco de móvil): Inicio, Calendario, Registro diario, Evolución,
   Nutrición, Prevención REDs, Conexiones y Privacidad
 - Profesionales (escritorio): Panel de equipo, Ficha 360° con pestañas y candados
-  según perfil, vista agregada de Club y Conexiones
+  según perfil, vista agregada de Federaciones y servicios médicos y Conexiones
 
 CAMBIAR LA IDENTIDAD
 - Colores, tipografías y radios: bloque :root al principio de css/app.css
