@@ -30,19 +30,20 @@
     { id: 'entrenador', label: 'Entrenador/a', home: '#/equipo' },
     { id: 'nutricionista', label: 'Nutricionista', home: '#/equipo' },
     { id: 'sanitario', label: 'Profesional sanitario', home: '#/equipo' },
-    { id: 'club', label: 'Club', home: '#/club' },
+    { id: 'club', label: 'Federaciones y/o servicios médicos', home: '#/federacion' },
   ];
   const PRO_USER = {
     entrenador: { name: 'Itziar Gómez', role: 'Entrenadora · mediofondo', initials: 'IG' },
     nutricionista: { name: 'Laura Benítez', role: 'Nutricionista deportiva', initials: 'LB' },
     sanitario: { name: 'Dra. Elena Prieto', role: 'Ginecóloga deportiva', initials: 'EP' },
-    club: { name: 'Club Atletismo Bidasoa', role: 'Dirección deportiva', initials: 'CB' },
+    club: { name: 'Servicio médico federativo', role: 'Federación de Atletismo', initials: 'SM' },
   };
   const state = {
     profile: 'deportista',
     evo: { vars: ['load', 'rpe', 'hrv'], period: 28, cycleVar: 'rpeRel' },
     cal: { mode: 'mes', month: 11, year: 2026, sel: null },
     sort: 'risk',
+    modal: null, newSession: null, photo: null, logged: [],
     privacy: {
       Entrenamiento: [true, true, true], Ciclo: [true, true, true], Síntomas: [true, false, true],
       Recuperación: [true, true, true], Nutrición: [false, true, true], Analíticas: [false, false, true],
@@ -116,6 +117,7 @@
   }
 
   /* ---------- Piezas comunes ---------- */
+  const srcLabel = (t) => (t.source === 'Cyclica' ? `Creada en Cyclica${t.by ? ' por ' + t.by.split(' ')[0] : ''}` : `Desde ${t.source}`);
   const riskPill = (lvl, long) => { const r = C.RISK[lvl]; return `<span class="risk ${lvl}"><span class="dot"></span>${r.label} · ${long ? r.text : r.short}</span>`; };
   const phaseInk = (p) => `var(--phase-${p}-ink)`;
   const phaseFill = (p) => `var(--phase-${p}-fill)`;
@@ -156,10 +158,10 @@
      ========================================================= */
   const SIDE_NOTES = {
     inicio: ['Una visión global', 'Entrenamiento, salud menstrual, recuperación y alertas en una sola pantalla. Nada de consejos genéricos: solo patrones de Paula.'],
-    calendario: ['Un único calendario', 'Las sesiones importadas de TrainingPeaks e Intervals.icu conviven con el ciclo y los síntomas.'],
+    calendario: ['Un único calendario', 'Las sesiones importadas de TrainingPeaks e Intervals.icu, o creadas por la entrenadora en Cyclica, conviven con el ciclo y los síntomas.'],
     registro: ['Menos de 30 segundos', 'Un registro diario rápido: sensaciones, fatiga, descanso, esfuerzo, síntomas y sangrado.'],
     evolucion: ['Cruzar variables', 'Carga, esfuerzo, recuperación y ciclo sobre la misma línea de tiempo, para descubrir patrones individuales.'],
-    nutricion: ['Energía disponible', 'La deportista nunca ve calorías: ve si su energía disponible es adecuada y cómo va respecto a su plan.'],
+    nutricion: ['Su pauta, en un solo sitio', 'La deportista sigue la pauta de su nutricionista y registra comidas con una foto. Nunca ve calorías: la estimación la revisa la profesional.'],
     reds: ['Prevención REDs', 'Semáforo inspirado en IOC REDs CAT2 (2023). Detectar señales a tiempo y coordinar al equipo.'],
     mas: ['Todo conectado', 'Nutrición, prevención, conexiones y control de la privacidad.'],
     conexiones: ['Sin duplicar', 'Cyclica se conecta con las herramientas que el equipo ya usa.'],
@@ -198,6 +200,7 @@
       </div>
       <h1 class="screen-title" style="margin-top:18px">Hola, Paula</h1>
       <div class="screen-sub">Viernes, 18 de diciembre</div>
+      ${newSessionNotice()}
 
       <div class="card" data-tour="ring">
         <div class="ring-wrap">
@@ -254,10 +257,10 @@
         <div class="arc"></div>
       </div>
 
-      <div class="section-title"><h2>Próxima sesión</h2><span class="pill">Desde ${next.training.source}</span></div>
+      <div class="section-title"><h2>Próxima sesión</h2><span class="pill">${srcLabel(next.training)}</span></div>
       <div class="card row">
         <span style="color:var(--brand-burdeos)">${ic(next.training.icon)}</span>
-        <div style="flex:1"><b>${next.training.type}</b><div class="tiny muted">Sábado · <span class="mono">${next.training.dur} min</span></div></div>
+        <div style="flex:1"><b>${next.training.title || next.training.type}</b><div class="tiny muted"><span style="text-transform:capitalize">${DOWL[next.d.getDay()]}</span> ${next.d.getDate()} · <span class="mono">${next.training.dur} min</span></div></div>
       </div>`;
   }
 
@@ -318,13 +321,14 @@
           <span style="color:var(--brand-violeta)">${ic('entreno')} Planificada</span>
         </div>
       </div>
-      <div class="small muted" style="margin:12px 2px">${ic('link')} Sesiones importadas desde TrainingPeaks e Intervals.icu</div>`;
+      <div class="small muted" style="margin:12px 2px">${ic('link')} Sesiones de TrainingPeaks, Intervals.icu o creadas por tu entrenadora en Cyclica</div>`;
   }
   function dayCell(dt, d, out) {
     if (!d) return `<div class="cal-day out"><span class="n">${dt.getDate()}</span></div>`;
     const isToday = d.date === C.iso(C.TODAY);
     const sel = state.cal.sel === d.date;
-    return `<button class="cal-day ${out ? 'out' : ''} ${isToday ? 'today' : ''} ${sel ? 'sel' : ''}" data-day="${d.date}">
+    const isNew = d.training && d.training.isNew;
+    return `<button class="cal-day ${out ? 'out' : ''} ${isToday ? 'today' : ''} ${sel ? 'sel' : ''} ${isNew ? 'new' : ''}" data-day="${d.date}">${isNew ? '<span class="new-dot"></span>' : ''}
       <span class="n">${dt.getDate()}</span>
       ${d.training ? `<span class="tr ${d.future ? 'planned' : ''}">${ic(d.training.icon)}<span>${d.training.dur}′</span></span>` : '<span class="tr" style="height:22px"></span>'}
       <span class="dots">${d.bleeding ? Array.from({ length: Math.min(d.bleeding, 3) }, () => '<i class="blood"></i>').join('') : ''}${d.symptoms.map(() => '<i class="sym"></i>').join('')}</span>
@@ -340,7 +344,7 @@
       <div class="row" style="gap:6px;margin:10px 0 4px;flex-wrap:wrap"><span class="pill" style="color:${phaseInk(d.phase)}">${ic('ciclo')} ${C.PHASES[d.phase].label} · día ${d.cycleDay}</span>${d.bleeding ? `<span class="pill burdeos">Sangrado ${d.bleeding}/4</span>` : ''}</div>
       <div class="card" style="margin-top:10px">
         <h3>${ic('entreno')}Entrenamiento</h3>
-        ${t ? `<div class="kv"><span>${t.type}</span><b>${t.dur} min</b></div><div class="kv"><span>Carga</span><b>${t.load}</b></div><div class="kv"><span>RPE</span><b>${t.rpe ?? '—'}</b></div><div class="tiny muted" style="margin-top:6px">${t.planned ? 'Planificada' : 'Completada'} · desde ${t.source}</div>` : '<div class="small muted" style="margin-top:6px">Día de descanso</div>'}
+        ${t ? `${t.isNew ? `<div class="pill lima" style="margin:8px 0 4px">${ic('bell')} Nueva · añadida por ${t.by}</div>` : ''}${t.title ? `<div style="font-weight:700;margin:6px 0 2px">${t.title}</div>` : ''}<div class="kv"><span>${t.type}</span><b>${t.dur} min</b></div>${t.rpeTarget ? `<div class="kv"><span>RPE objetivo</span><b>${t.rpeTarget}/10</b></div>` : `<div class="kv"><span>Carga</span><b>${t.load}</b></div><div class="kv"><span>RPE</span><b>${t.rpe ?? '—'}</b></div>`}${t.structure ? `<div class="structure">${t.structure}</div>` : ''}${t.note ? `<div class="coach-note">${ic('message-square')}<span><b>${t.by.split(' ')[0]}:</b> ${t.note}</span></div>` : ''}<div class="tiny muted" style="margin-top:6px">${t.planned ? 'Planificada' : 'Completada'} · ${srcLabel(t)}</div>` : '<div class="small muted" style="margin-top:6px">Día de descanso</div>'}
       </div>
       ${d.future ? '' : `<div class="card">
         <h3>${ic('recuperacion')}Recuperación y sensaciones</h3>
@@ -512,7 +516,7 @@
 
   /* ---------- Nutrición ---------- */
   function mealArt(seed) {
-    const pal = { m1: ['#E9DCC3', '#C9A46A', '#F4EDE0', '#7A1631'], m2: ['#EFE3E7', '#8C5A4B', '#D98C9A', '#F7F1F3'], m3: ['#EDEAE0', '#F5F1E6', '#B9C77A', '#D7A35C'], m4: ['#EFE8DA', '#B78B57', '#E2D6B5', '#7E8C3A'] }[seed];
+    const pal = { m1: ['#E9DCC3', '#C9A46A', '#F4EDE0', '#7A1631'], m2: ['#EFE3E7', '#8C5A4B', '#D98C9A', '#F7F1F3'], m3: ['#EDEAE0', '#F5F1E6', '#B9C77A', '#D7A35C'], m4: ['#EFE8DA', '#B78B57', '#E2D6B5', '#7E8C3A'], m5: ['#EDE6DA', '#C49A5C', '#7E9A3A', '#F2C230'] }[seed];
     return `<svg viewBox="0 0 64 64"><rect width="64" height="64" fill="${pal[0]}"/><circle cx="32" cy="34" r="22" fill="#fff" opacity=".9"/><circle cx="32" cy="34" r="16" fill="${pal[2]}"/><circle cx="26" cy="30" r="6" fill="${pal[1]}"/><circle cx="38" cy="38" r="5" fill="${pal[3]}"/><circle cx="36" cy="27" r="3" fill="${pal[1]}" opacity=".7"/></svg>`;
   }
   function macroRows(m, plan) {
@@ -534,9 +538,174 @@
         ${macroRows(m, C.PLAN)}
         <div class="tiny muted" style="margin-top:8px">La línea negra marca el objetivo de tu plan.</div>
       </div>
-      <div class="section-title"><h2>Comidas</h2><button class="btn sm">${ic('camera')}Foto</button></div>
-      <div class="card">${C.MEALS.map((ml) => `<div class="meal"><div class="ph">${mealArt(ml.img)}</div><div><div class="row between"><b>${ml.t}</b><span class="mono tiny muted">${ml.time}</span></div><div class="small muted">${ml.name}</div><div class="macro-bar" style="margin-top:6px"><span style="width:${ml.c}%;background:var(--brand-violeta)"></span><span style="width:${ml.p}%;background:var(--brand-burdeos)"></span><span style="width:${ml.f}%;background:var(--brand-lila)"></span></div></div></div>`).join('')}</div>
+      ${mealPlanCard(false)}
+      <div class="section-title"><h2>Comidas registradas</h2><button class="btn sm" data-act="photo" data-tour="photo">${ic('camera')}Registrar con foto</button></div>
+      <div class="card">${[...state.logged, ...C.REVIEW.filter((r) => r.who === 'paula').slice().reverse()].map((ml) => `<div class="meal"><div class="ph">${mealArt(ml.img)}</div><div><div class="row between"><b>${ml.t}</b><span class="mono tiny muted">${ml.time.replace('hoy · ', '')}</span></div><div class="small muted">${ml.name}</div><div class="macro-bar" style="margin-top:6px"><span style="width:${ml.c}%;background:var(--brand-violeta)"></span><span style="width:${ml.p}%;background:var(--brand-burdeos)"></span><span style="width:${ml.f}%;background:var(--brand-lila)"></span></div><div style="margin-top:6px">${ml.status === 'pending' ? '<span class="pill ghost">Pendiente de revisión</span>' : `<span class="pill" style="color:var(--risk-green)">${ic('check')} Revisada por Laura</span>`}</div></div></div>`).join('')}</div>
       <div class="pill ghost" style="margin-top:12px">${ic('link')} Plan de tu nutricionista · sincronizado con INDYA</div>`;
+  }
+
+
+  /* =========================================================
+     RECORRIDO 1 · La entrenadora crea una sesión en Cyclica
+     ========================================================= */
+  const SESSION_TYPES = [
+    ['Series en pista', 'esfuerzo', 8], ['Rodaje suave', 'entreno', 4], ['Tempo', 'activity', 7],
+    ['Cuestas', 'activity', 8], ['Fuerza en gimnasio', 'dumbbell', 6], ['Tirada larga', 'footprints', 5],
+  ];
+  const draft = { date: '2026-12-22', type: 'Series en pista', title: '6 × 400 m a ritmo de 1500', dur: 70, rpe: 8,
+    structure: '20′ de calentamiento + técnica de carrera\n6 × 400 m a ritmo de 1500 (rec. 1′30″)\n15′ de vuelta a la calma', note: 'Desayuna con hidratos: es día de series.' };
+
+  function newSessionNotice() {
+    if (!state.newSession) return '';
+    const d = P.days.find((x) => x.date === state.newSession);
+    return `<button class="notice" data-act="open-day" data-v="${d.date}">
+      <span class="notice-ic">${ic('bell')}</span>
+      <span style="flex:1;text-align:left"><b>Itziar ha añadido una sesión</b><span class="tiny" style="display:block;opacity:.8"><span style="text-transform:capitalize">${DOWL[d.d.getDay()]}</span> ${d.d.getDate()} · ${d.training.title}</span></span>
+      ${ic('chevron-right')}</button>`;
+  }
+
+  function coachCalendar(a, data) {
+    const isCoach = state.profile === 'entrenador' && a.id === 'paula';
+    const first = new Date(2026, 11, 1);
+    const start = C.addDays(first, -((first.getDay() + 6) % 7));
+    const by = Object.fromEntries(data.days.map((d) => [d.date, d]));
+    let h = DOW.map((x) => `<div class="dow">${x}</div>`).join('');
+    for (let i = 0; i < 35; i++) {
+      const dt = C.addDays(start, i);
+      const d = by[C.iso(dt)];
+      let cell = dayCell(dt, d, dt.getMonth() !== 11).replace(/ data-day="[^"]*"/, '');
+      if (isCoach && d && d.future) cell = cell.replace('<button class="cal-day', `<button data-act="new-session" data-v="${d.date}" title="Añadir sesión" class="cal-day can-add`);
+      else cell = cell.replace('<button', '<div').replace(/<\/button>$/, '</div>');
+      h += cell;
+    }
+    const week = data.days.filter((d) => d.date >= '2026-12-21' && d.date <= '2026-12-27');
+    return `<div class="pro-grid">
+      <div class="card span-8" data-tour="coachcal">
+        <div class="card-head"><h3>${ic('calendario')}Diciembre de 2026</h3>${isCoach ? `<button class="btn sm" data-act="new-session" data-v="${draft.date}">${ic('plus')}Nueva sesión</button>` : ''}</div>
+        <div class="cal-grid">${h}</div>
+        <div class="legend" style="margin-top:12px">${phaseLegend()}<span><i style="background:var(--brand-lima);border-radius:50%"></i>Sesión nueva</span></div>
+      </div>
+      <div class="card span-4">
+        <h3>${ic('registro')}Semana que viene</h3>
+        ${week.map((d) => `<div class="wk-row"><span class="wk-day"><span style="text-transform:capitalize">${DOWL[d.d.getDay()].slice(0, 3)}</span> ${d.d.getDate()}</span><span class="wk-ph" style="background:${phaseFill(d.phase)}" title="${C.PHASES[d.phase].label}"></span><span style="flex:1">${d.training ? `<b>${d.training.title || d.training.type}</b><span class="tiny muted" style="display:block">${d.training.dur}′ · ${srcLabel(d.training)}</span>` : '<span class="muted">Descanso</span>'}</span></div>`).join('')}
+        <div class="tiny muted" style="margin-top:10px">Cada entrenadora elige: importar de TrainingPeaks o Intervals.icu, o planificar directamente en Cyclica.</div>
+      </div>
+    </div>`;
+  }
+
+  function sessionModal() {
+    const d = P.days.find((x) => x.date === draft.date);
+    const early = d.cycleDay <= 3;
+    const dates = P.days.filter((x) => x.future).slice(0, 14);
+    return `<div class="modal-back" data-act="close-modal"></div>
+    <div class="modal" role="dialog" aria-label="Nueva sesión">
+      <div class="row between"><div><div class="eyebrow">Planificación · Paula Ruiz</div><h2 style="font-size:22px;margin-top:4px">Nueva sesión</h2></div><button class="btn ghost sm" data-act="close-modal">${ic('x')}</button></div>
+      <div class="modal-grid">
+        <div>
+          <label class="flabel">Fecha</label>
+          <div class="date-strip">${dates.map((x) => `<button class="date-chip ${x.date === draft.date ? 'on' : ''}" data-act="draft-date" data-v="${x.date}"><span>${DOWL[x.d.getDay()].slice(0, 2)}</span><b>${x.d.getDate()}</b><i style="background:${phaseFill(x.phase)}"></i></button>`).join('')}</div>
+          <label class="flabel">Tipo de sesión</label>
+          <div class="chips">${SESSION_TYPES.map(([t]) => `<button class="chip ${draft.type === t ? 'on' : ''}" data-act="draft-type" data-v="${t}">${t}</button>`).join('')}</div>
+          <label class="flabel">Título</label><input class="finput" data-draft="title" value="${draft.title}">
+          <div class="row" style="gap:12px">
+            <div style="flex:1"><label class="flabel">Duración (min)</label><input class="finput" type="number" data-draft="dur" value="${draft.dur}"></div>
+            <div style="flex:1"><label class="flabel">RPE objetivo <b class="mono" id="rpe-v">${draft.rpe}/10</b></label><input type="range" min="1" max="10" value="${draft.rpe}" data-draft="rpe" style="margin-top:12px"></div>
+          </div>
+          <label class="flabel">Estructura</label><textarea rows="3" data-draft="structure">${draft.structure}</textarea>
+          <label class="flabel">Nota para Paula</label><input class="finput" data-draft="note" value="${draft.note}">
+        </div>
+        <aside class="ctx">
+          <div class="eyebrow">Contexto de Paula ese día</div>
+          <div class="ctx-row"><span class="wk-ph" style="background:${phaseFill(d.phase)}"></span><span><b>Día ${d.cycleDay} · fase ${C.PHASES[d.phase].label.toLowerCase()}</b><span class="tiny muted" style="display:block">Según su ciclo previsto</span></span></div>
+          <div class="ctx-row">${ic('patrones')}<span>${early ? '<b>Ojo:</b> en sus últimos 4 ciclos, su RPE sube unos 1,2 puntos los días 1 a 3.' : 'Sin patrones de esfuerzo destacados en sus datos para esos días.'}</span></div>
+          <div class="ctx-row">${ic('reds')}<span>Estado REDs ${riskPill('orange')}<span class="tiny muted" style="display:block;margin-top:4px">Laura está ajustando su pauta: coordina la carga con ella.</span></span></div>
+          <div class="ctx-row">${ic('entreno')}<span>${d.training ? `Sustituye a <b>${d.training.type}</b> · ${srcLabel(d.training)}` : 'Día libre en su planificación'}</span></div>
+          <div class="tiny muted" style="margin-top:8px">Cyclica da contexto, pero la decisión es siempre de la entrenadora.</div>
+        </aside>
+      </div>
+      <div class="row" style="justify-content:flex-end;gap:8px;margin-top:16px"><button class="btn ghost" data-act="close-modal">Cancelar</button><button class="btn" data-act="save-session">${ic('send')}Guardar y enviar a Paula</button></div>
+    </div>`;
+  }
+
+  /* =========================================================
+     RECORRIDO 2 · Pauta de la nutricionista y foto de comida
+     ========================================================= */
+  function mealPlanCard(pro) {
+    const P2 = C.MEAL_PLAN;
+    const showK = pro && can('kcal');
+    return `<div class="card" ${pro ? '' : 'data-tour="pauta"'}>
+      <div class="card-head"><h3>${ic('nutricion')}${pro ? 'Pauta de alimentación' : 'Tu pauta de hoy'}</h3><span class="pill">${P2.title}</span></div>
+      ${P2.meals.map((m) => `<div class="plan-row ${m.done && !pro ? 'done' : ''}">
+        <span class="mono tiny muted" style="width:42px">${m.time}</span>
+        <span style="flex:1"><b class="small">${m.t}</b><span class="small muted" style="display:block">${m.items}</span></span>
+        ${showK ? `<span class="mono small">${m.kcal} kcal</span>` : pro ? '' : `<span class="check">${m.done ? ic('check') : ''}</span>`}
+      </div>`).join('')}
+      <div class="row between" style="margin-top:10px"><span class="tiny muted">De ${P2.by} · actualizada el ${P2.updated}${showK ? ` · total <b class="mono">${fmt(P2.kcal)} kcal</b>` : ''}</span>${pro && can('planEdit') ? `<button class="btn ghost sm" data-act="save-plan">${ic('pencil')}Editar pauta</button>` : ''}</div>
+    </div>`;
+  }
+  function reviewCard(r, showWho) {
+    const a = athlete(r.who);
+    const st = r.status === 'ok' ? `<span class="pill" style="color:var(--risk-green)">${ic('check')} Validada</span>` : r.status === 'adj' ? `<span class="pill burdeos">Ajustada · ${r.kcal} kcal</span>` : `<div class="row" style="gap:6px"><button class="btn sm" data-act="review-ok" data-v="${r.id}">${ic('check')}Validar</button><button class="btn ghost sm" data-act="review-adj" data-v="${r.id}">${ic('pencil')}Ajustar</button></div>`;
+    return `<div class="review ${r.fresh ? 'fresh' : ''}">
+      <div class="ph">${mealArt(r.img)}</div>
+      <div style="flex:1">
+        <div class="row between"><b class="small">${showWho ? a.name.split(' ')[0] + ' · ' : ''}${r.t}</b><span class="mono tiny muted">${r.time}</span></div>
+        <div class="small">${r.name}</div>
+        <div class="tiny muted" style="margin:2px 0 6px">${r.items.join(' · ')}</div>
+        <div class="est">${ic('sparkles')}<span>Estimación orientativa: <b class="mono">${r.kcal} kcal</b> <span class="muted">(${r.range}) · confianza ${r.conf}</span></span></div>
+        <div class="macro-bar" style="margin:8px 0"><span style="width:${r.c}%;background:var(--brand-violeta)"></span><span style="width:${r.p}%;background:var(--brand-burdeos)"></span><span style="width:${r.f}%;background:var(--brand-lila)"></span></div>
+        ${st}
+      </div></div>`;
+  }
+  function reviewList(id, staticOnly, grid) {
+    const list = C.REVIEW.filter((r) => !id || r.who === id);
+    const pend = list.filter((r) => r.status === 'pending').length;
+    return `<div class="card" data-tour="review"><div class="card-head"><h3>${ic('camera')}Comidas por revisar</h3><span class="pill ${pend ? 'burdeos' : ''}">${pend} pendientes</span></div>
+      <div class="${grid ? 'review-grid' : ''}">${list.map((r) => reviewCard(r, !id)).join('')}</div>
+      <div class="tiny muted" style="margin-top:8px">La estimación por foto es orientativa. La nutricionista la valida o la ajusta; la deportista solo ve el reparto, nunca las calorías.</div></div>`;
+  }
+  function scrEquipoNutri() {
+    const T = C.NUTRI_TEAM;
+    const pend = C.REVIEW.filter((r) => r.status === 'pending').length;
+    const eaCount = (v) => Object.values(T).filter((x) => x.ea === v).length;
+    const adh = Math.round(avg(Object.values(T).map((x) => x.adherence)));
+    const eaColor = { Adecuada: 'var(--risk-green)', Vigilar: 'var(--risk-orange)', Baja: 'var(--risk-red)' };
+    return `<div class="eyebrow">Panel de nutrición · ${PRO_USER.nutricionista.name}</div>
+      <h1 style="margin-top:6px">Nutrición del grupo</h1><div class="sub">6 deportistas · pautas, disponibilidad energética y comidas por revisar</div>
+      <div class="summary-row">
+        <div class="sum-card"><span style="color:var(--brand-burdeos)">${ic('camera')}</span><div><div class="n">${pend}</div><div class="small">Comidas por revisar</div></div></div>
+        <div class="sum-card"><div class="light" style="background:var(--risk-red)"></div><div><div class="n">${eaCount('Baja')}</div><div class="small">Disponibilidad <b>baja</b></div></div></div>
+        <div class="sum-card"><div class="light" style="background:var(--risk-orange)"></div><div><div class="n">${eaCount('Vigilar')}</div><div class="small">Disponibilidad a <b>vigilar</b></div></div></div>
+        <div class="sum-card"><span style="color:var(--brand-violeta)">${ic('registro')}</span><div><div class="n">${adh} %</div><div class="small">Adherencia media a la pauta</div></div></div>
+      </div>
+      <div class="pro-grid">
+        <div class="span-12"><table class="team">
+          <thead><tr><th>Deportista</th><th>Pauta vigente</th><th>Adherencia</th><th>Ingesta / objetivo</th><th>Disp. energética</th><th>REDs</th></tr></thead>
+          <tbody>${C.ATHLETES.map((a) => { const n = T[a.id]; const pct = Math.round((n.kcalIn / n.kcalTarget) * 100); return `<tr data-go="#/deportista/${a.id}/nutricion">
+            <td><div class="row">${avatar(a)}<div><b>${a.name}</b><div class="tiny muted">${a.sport}</div></div></div></td>
+            <td class="small">${n.plan}</td>
+            <td><div class="mini-track"><span style="width:${n.adherence}%"></span></div><span class="mono tiny">${n.adherence} %</span></td>
+            <td><span class="mono small">${fmt(n.kcalIn)} / ${fmt(n.kcalTarget)}</span><div class="tiny ${pct < 85 ? 'trend-down' : 'muted'}">${pct} % del objetivo</div></td>
+            <td><span class="row small" style="gap:6px"><span class="status-dot" style="background:${eaColor[n.ea]}"></span><b>${n.ea}</b></span><span class="mono tiny muted">${n.eaVal} kcal/kg MLG</span></td>
+            <td>${riskPill(a.risk)}</td></tr>`; }).join('')}</tbody></table>
+          <div class="tiny muted" style="margin-top:10px">Pulsa una deportista para ver y editar su pauta. Pautas sincronizables con INDYA.</div></div>
+        <div class="span-12">${reviewList(null, false, true)}</div>
+      </div>`;
+  }
+
+  function photoSheet() {
+    const ph = state.photo;
+    if (!ph) return '';
+    const body = ph === 'scan'
+      ? `<div class="scan"><div class="scan-img">${mealArt('m5')}<div class="scan-line"></div></div><b>Analizando la foto…</b><div class="small muted">Identificando alimentos y raciones</div></div>`
+      : `<div class="row" style="gap:12px;align-items:flex-start"><div class="ph" style="width:76px;height:76px;border-radius:16px;overflow:hidden;flex:none">${mealArt('m5')}</div>
+          <div><div class="eyebrow">Merienda · 17:35</div><b>Tostada con aguacate y huevo</b><div class="small muted">Comprueba los alimentos detectados</div></div></div>
+         <div class="chips" style="margin:14px 0">${['Pan integral ≈ 60 g', 'Aguacate ≈ ½', 'Huevo (1)', 'Tomate'].map((x) => `<button class="chip on" data-chip>${x}</button>`).join('')}<button class="chip">+ Añadir</button></div>
+         <div class="eyebrow" style="margin-bottom:4px">Reparto estimado</div>
+         ${macroRows({ c: 40, p: 22, f: 38 }, { c: 35, p: 30, f: 35 }).replace(/<span class="muted">\/ \d+%<\/span>/g, '').replace(/<div class="target"[^>]*><\/div>/g, '')}
+         <div class="disclaimer" style="margin-top:12px">${ic('info')}<span>Es una estimación orientativa. Laura la revisará y te avisará si hay que ajustar algo.</span></div>
+         <button class="btn block" style="margin-top:14px" data-act="photo-save">${ic('check')}Guardar comida</button>`;
+    return `<div class="sheet" id="sheet"><div class="grab"></div><div class="row between" style="margin-bottom:10px"><h2 style="font-size:18px">Registrar comida</h2><button class="btn ghost sm" data-act="photo-close">${ic('x')}</button></div>${body}</div>`;
   }
 
   /* ---------- Panel REDs ---------- */
@@ -603,22 +772,36 @@
   /* =========================================================
      VISTAS PROFESIONALES
      ========================================================= */
+  function activeLink(links, active) {
+    const cur = location.hash.slice(2);
+    const exact = links.find(([r]) => cur === r);
+    if (exact) return exact[0];
+    const pref = links.filter(([r]) => cur.startsWith(r.split('/').slice(0, 2).join('/')) && r.includes('/'));
+    if (pref.length) return pref[pref.length - 1][0];
+    const seg = links.find(([r]) => r.split('/')[0] === active);
+    return seg ? seg[0] : '';
+  }
   function proShell(active, body) {
     const u = PRO_USER[state.profile];
     const links = state.profile === 'club'
-      ? [['club', 'Resumen del grupo', 'evolucion'], ['conexiones-pro', 'Conexiones', 'link']]
-      : [['equipo', 'Equipo', 'profesional'], ['deportista/paula/resumen', 'Ficha de Paula', 'registro'], ['conexiones-pro', 'Conexiones', 'link']];
+      ? [['federacion', 'Resumen del grupo', 'evolucion'], ['conexiones-pro', 'Conexiones', 'link']]
+      : state.profile === 'nutricionista'
+        ? [['equipo', 'Panel de nutrición', 'nutricion'], ['deportista/paula/nutricion', 'Ficha de Paula', 'registro'], ['conexiones-pro', 'Conexiones', 'link']]
+        : state.profile === 'entrenador'
+          ? [['equipo', 'Equipo', 'profesional'], ['deportista/paula/calendario', 'Planificación de Paula', 'calendario'], ['deportista/paula/resumen', 'Ficha de Paula', 'registro'], ['conexiones-pro', 'Conexiones', 'link']]
+          : [['equipo', 'Equipo', 'profesional'], ['deportista/paula/resumen', 'Ficha de Paula', 'registro'], ['conexiones-pro', 'Conexiones', 'link']];
     return `<div class="pro">
       <aside class="pro-side">
         <img class="logo" src="img/logos/logo-principal-cyclica.svg" alt="cyclica">
-        ${links.map(([r, l, i]) => `<a href="#/${r}" class="${active === r.split('/')[0] ? 'on' : ''}">${ic(i)}${l}</a>`).join('')}
+        ${links.map(([r, l, i]) => `<a href="#/${r}" class="${r === activeLink(links, active) ? 'on' : ''}">${ic(i)}${l}</a>`).join('')}
         <div class="who"><span class="avatar" style="background:var(--brand-burdeos)">${u.initials}</span><div><b class="small">${u.name}</b><div class="tiny muted">${u.role}</div></div></div>
       </aside>
       <main class="pro-main fade-in">${body}</main>
-    </div>`;
+    </div>${state.modal === 'session' ? sessionModal() : ''}${state.proToast ? `<div class="pro-toast">${state.proToast}</div>` : ''}`;
   }
 
   function scrEquipo() {
+    if (state.profile === 'nutricionista') return scrEquipoNutri();
     const counts = { green: 0, yellow: 0, orange: 0, red: 0 };
     C.ATHLETES.forEach((a) => counts[a.risk]++);
     let list = [...C.ATHLETES];
@@ -675,7 +858,7 @@
         <div class="span-6">${a.id === 'paula' ? `<div class="pattern" style="height:100%"><div class="eyebrow">${ic('patrones')} Patrón detectado</div><div class="serif">${C.PATTERNS[0].title.replace('Tu', 'Su').replace('tu', 'su')}</div><p>${C.PATTERNS[0].text.replace('tus', 'sus').replace('tu RPE', 'su RPE')}</p><div class="arc"></div></div>` : `<div class="card" style="height:100%"><h3>${ic('patrones')}Patrones</h3><p class="small muted">Se necesitan al menos 3 ciclos completos para detectar patrones individuales fiables.</p></div>`}</div>
       </div>`;
     } else if (tab === 'calendario') {
-      content = `<div class="card"><div class="cal-grid" style="max-width:760px">${(() => { const first = new Date(2026, 11, 1); const start = C.addDays(first, -((first.getDay() + 6) % 7)); const by = Object.fromEntries(data.days.map((d) => [d.date, d])); let h = DOW.map((x) => `<div class="dow">${x}</div>`).join(''); for (let i = 0; i < 35; i++) { const dt = C.addDays(start, i); h += dayCell(dt, by[C.iso(dt)], dt.getMonth() !== 11).replace('<button', '<div').replace('</button>', '</div>'); } return h; })()}</div><div class="tiny muted" style="margin-top:10px">Diciembre de 2026 · sesiones importadas desde TrainingPeaks e Intervals.icu</div></div>`;
+      content = coachCalendar(a, data);
     } else if (tab === 'evolucion') {
       content = a.id === 'paula' ? `<div class="pro-grid"><div class="span-8">${evolutionBlock(true)}</div><div class="span-4">${patternsBlock()}</div></div>` : `<div class="card"><h3>${ic('evolucion')}Variables cruzadas</h3>${timeChart(pastA.slice(-90), ['load', 'hrv', 'fatigue'], { w: 900, h: 240 })}</div>`;
     } else if (tab === 'nutricion') {
@@ -696,6 +879,8 @@
         <div class="card span-6"><h3>${ic('nutricion')}Macros de hoy vs. plan</h3>${macroRows(m, C.PLAN)}</div>
         ${can('kcal') ? kcalCard : `<div class="card span-6">${lockBox(kcalCard.replace('card span-6', ''), 'Las calorías solo las ve la nutricionista')}</div>`}
         ${can('planEdit') ? editor : `<div class="card span-6">${lockBox(editor.replace('card span-6 plan-editor', ''), 'Solo la nutricionista edita el plan')}</div>`}
+        <div class="span-7">${mealPlanCard(true)}</div>
+        <div class="span-5">${can('kcal') ? reviewList(a.id) : `<div class="card">${lockBox(reviewList(a.id, true), 'Solo la nutricionista revisa las estimaciones de las fotos')}</div>`}</div>
       </div>`;
     } else if (tab === 'reds') {
       content = redsPanel(a, { wide: true, clinical: can('clinical') });
@@ -720,9 +905,9 @@
     const total = 6;
     let acc = 0;
     const donut = lv.map((l) => { const v = counts[l] / total; const s = `<circle r="15.9" cx="20" cy="20" fill="none" stroke="var(--risk-${l})" stroke-width="6" stroke-dasharray="${v * 100} ${100 - v * 100}" stroke-dashoffset="${25 - acc * 100}"/>`; acc += v; return s; }).join('');
-    return `<div class="eyebrow">Vista de club · agregada y anónima</div>
-      <h1 style="margin-top:6px">Club Atletismo Bidasoa</h1><div class="sub">Grupo de resistencia · 6 deportistas</div>
-      <div class="access-banner">${ic('privacidad')}<span>El club ve datos agregados y anónimos. No hay acceso a datos individuales de salud.</span></div>
+    return `<div class="eyebrow">Federaciones y servicios médicos · vista agregada y anónima</div>
+      <h1 style="margin-top:6px">Programa de mujer y deporte</h1><div class="sub">Federación de Atletismo · grupo de resistencia · 6 deportistas</div>
+      <div class="access-banner">${ic('privacidad')}<span>Esta vista muestra datos agregados y anónimos del grupo. Los datos individuales de salud solo se comparten con el permiso de cada deportista.</span></div>
       <div class="pro-grid">
         <div class="card span-4"><h3>${ic('reds')}Distribución del riesgo REDs</h3><div class="row" style="gap:20px;margin-top:12px"><svg viewBox="0 0 40 40" width="130" height="130">${donut}<text x="20" y="22" text-anchor="middle" style="font-family:var(--font-title);font-weight:700;font-size:8px;fill:var(--ink)">${total}</text></svg>
           <div>${lv.map((l) => `<div class="row small" style="margin:4px 0"><span class="status-dot" style="background:var(--risk-${l})"></span><b class="mono" style="font-weight:400">${counts[l]}</b> ${C.RISK[l].label}</div>`).join('')}</div></div></div>
@@ -734,7 +919,7 @@
           <div class="kv"><span>Carga media del grupo (4 sem.)</span><b>+5 %</b></div>
           <div class="kv"><span>Valoraciones sanitarias este mes</span><b>2</b></div>
           <div class="kv"><span>Conexiones activas</span><b>Garmin · Intervals.icu</b></div></div>
-        <div class="card span-12">${lockBox(`<table class="team"><tbody>${C.ATHLETES.slice(0, 3).map((a) => `<tr><td>${a.name}</td><td>${a.sport}</td><td>${riskPill(a.risk)}</td></tr>`).join('')}</tbody></table>`, 'El club no ve datos individuales de salud')}</div>
+        <div class="card span-12">${lockBox(`<table class="team"><tbody>${C.ATHLETES.slice(0, 3).map((a) => `<tr><td>${a.name}</td><td>${a.sport}</td><td>${riskPill(a.risk)}</td></tr>`).join('')}</tbody></table>`, 'Los datos individuales requieren el permiso de cada deportista')}</div>
       </div>`;
   }
 
@@ -813,14 +998,15 @@
       state.profile = 'deportista';
       stage.innerHTML = phoneShell(r, `<div class="fade-in">${ATH_ROUTES[r]()}</div>`);
       if (state.cal.sel && r === 'calendario') $('#phone').insertAdjacentHTML('beforeend', daySheet(state.cal.sel));
+      if (state.photo && r === 'nutricion') $('#phone').insertAdjacentHTML('beforeend', photoSheet());
     } else {
-      if (state.profile === 'deportista') state.profile = r === 'club' ? 'club' : 'entrenador';
-      if (state.profile === 'club' && r !== 'club' && r !== 'conexiones-pro') state.profile = 'entrenador';
-      if (r === 'club' && state.profile !== 'club') state.profile = 'club';
+      if (state.profile === 'deportista') state.profile = r === 'federacion' ? 'club' : 'entrenador';
+      if (state.profile === 'club' && r !== 'federacion' && r !== 'conexiones-pro') state.profile = 'entrenador';
+      if (r === 'federacion' && state.profile !== 'club') state.profile = 'club';
       let body = '';
       if (r === 'equipo') body = scrEquipo();
       else if (r === 'deportista') body = scrFicha(rest[0] || 'paula', rest[1] || 'resumen');
-      else if (r === 'club') body = scrClub();
+      else if (r === 'federacion') body = scrClub();
       else if (r === 'conexiones-pro') body = scrConexionesPro();
       else { location.hash = '#/bienvenida'; return; }
       stage.innerHTML = proShell(r, body);
@@ -874,14 +1060,49 @@
     } else if (a === 'sort') { state.sort = v; rerender(); }
     else if (a === 'save-plan') { t.innerHTML = `${ic('check')}Plan guardado y enviado a INDYA`; }
     else if (a === 'tour') { window.CycTour.start(); }
+    else if (a === 'new-session') { draft.date = v; state.modal = 'session'; rerender(); }
+    else if (a === 'close-modal') { state.modal = null; rerender(); }
+    else if (a === 'draft-date') { draft.date = v; rerender(); }
+    else if (a === 'draft-type') { draft.type = v; rerender(); }
+    else if (a === 'save-session') {
+      const d = P.days.find((x) => x.date === draft.date);
+      const tp = SESSION_TYPES.find(([t]) => t === draft.type);
+      d.training = { type: draft.type, icon: tp[1], title: draft.title, dur: +draft.dur, int: tp[2], load: Math.round(draft.dur * tp[2] * 0.16), rpe: null, rpeTarget: draft.rpe,
+        structure: draft.structure, note: draft.note, source: 'Cyclica', by: 'Itziar Gómez', planned: true, isNew: true };
+      P.days.forEach((x) => { if (x !== d && x.training) x.training.isNew = false; });
+      state.newSession = d.date; state.modal = null;
+      state.proToast = `${ic('circle-check')}<span><b>Sesión enviada a Paula</b><span class="tiny" style="display:block;opacity:.75">La verá en su calendario y en su inicio</span></span><button class="btn sm" data-act="see-athlete">Ver cómo la ve Paula ${ic('arrow-right')}</button>`;
+      rerender();
+      clearTimeout(window._pt); window._pt = setTimeout(() => { state.proToast = null; $('.pro-toast')?.remove(); }, 9000);
+    } else if (a === 'see-athlete') {
+      state.proToast = null; state.cal.month = 11; state.cal.year = 2026; state.cal.mode = 'mes';
+      location.hash = '#/inicio';
+    } else if (a === 'open-day') {
+      state.cal.month = +v.slice(5, 7) - 1; state.cal.year = +v.slice(0, 4); state.cal.mode = 'mes';
+      location.hash = '#/calendario'; setTimeout(() => { state.cal.sel = v; rerender(); }, 0);
+    } else if (a === 'photo') {
+      state.photo = 'scan'; rerender();
+      setTimeout(() => { if (state.photo === 'scan') { state.photo = 'result'; rerender(); } }, 1600);
+    } else if (a === 'photo-close') { state.photo = null; rerender(); }
+    else if (a === 'photo-save') {
+      const item = { id: 'r' + Date.now(), who: 'paula', t: 'Merienda', time: 'hoy · 17:35', name: 'Tostada con aguacate y huevo', items: ['Pan integral ≈ 60 g', 'Aguacate ≈ ½', 'Huevo (1)', 'Tomate'], kcal: 410, range: '360–470', conf: 'media', c: 40, p: 22, f: 38, img: 'm5', status: 'pending', fresh: true };
+      C.REVIEW.unshift(item); state.photo = null; rerender();
+      $('#phone').insertAdjacentHTML('beforeend', `<div class="toast" id="toast">${ic('circle-check')}<div><b>Comida registrada</b><div class="tiny" style="opacity:.7">Laura revisará la estimación</div></div></div>`);
+      setTimeout(() => $('#toast')?.remove(), 2600);
+    } else if (a === 'review-ok' || a === 'review-adj') {
+      const r = C.REVIEW.find((x) => x.id === v);
+      r.status = a === 'review-ok' ? 'ok' : 'adj'; if (a === 'review-adj') r.kcal = Math.round(r.kcal * 0.93 / 10) * 10; r.fresh = false; rerender();
+    }
   });
   document.addEventListener('input', (e) => {
+    const dk = e.target.dataset.draft;
+    if (dk) { draft[dk] = e.target.value; if (dk === 'rpe') $('#rpe-v').textContent = e.target.value + '/10'; return; }
     const k = e.target.dataset.reg;
     if (!k) return;
     const el = $('#v-' + k);
     if (el) el.textContent = k === 'horas' ? fmt(+e.target.value, 1) + ' h' : e.target.value + '/10';
   });
-  window.addEventListener('hashchange', () => { state.cal.sel = null; route(); });
+  window.addEventListener('hashchange', () => { state.cal.sel = null; state.photo = null; state.modal = null; route(); });
 
   window.CycApp = { route, state };
   route();

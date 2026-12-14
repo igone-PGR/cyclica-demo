@@ -238,3 +238,36 @@
     paulaToday: paulaData.days.find((x) => x.date === iso(TODAY)),
   };
 })();
+
+/* ---------- Nutrición: pauta y comidas por revisar ---------- */
+(function () {
+  const C = window.CYC;
+  C.MEAL_PLAN = {
+    title: 'Pauta · día de series', by: 'Laura Benítez', kcal: 2720, updated: '17 dic',
+    meals: [
+      { t: 'Desayuno', time: '07:30', items: 'Avena (60 g) con leche, plátano y miel', kcal: 520, c: 62, p: 16, f: 22, done: true },
+      { t: 'Antes de entrenar', time: '09:15', items: 'Tostada blanca con mermelada', kcal: 180, c: 80, p: 10, f: 10, done: true },
+      { t: 'Recuperación', time: '11:00', items: 'Batido de leche, cacao y plátano', kcal: 330, c: 58, p: 27, f: 15, done: true },
+      { t: 'Comida', time: '14:00', items: 'Pasta (100 g) con pollo, verduras y aceite de oliva', kcal: 780, c: 55, p: 25, f: 20, done: false },
+      { t: 'Merienda', time: '17:30', items: 'Yogur griego con frutos rojos y nueces', kcal: 290, c: 35, p: 30, f: 35, done: false },
+      { t: 'Cena', time: '21:00', items: 'Salmón, patata cocida y ensalada', kcal: 620, c: 40, p: 30, f: 30, done: false },
+    ],
+  };
+  C.REVIEW = [
+    { id: 'r1', who: 'paula', t: 'Desayuno', time: 'hoy · 07:40', name: 'Avena con yogur, plátano y nueces', items: ['Avena ≈ 60 g', 'Yogur natural', 'Plátano', 'Nueces ≈ 15 g'], kcal: 540, range: '490–600', conf: 'alta', c: 62, p: 18, f: 20, img: 'm1', status: 'ok' },
+    { id: 'r2', who: 'paula', t: 'Postentreno', time: 'hoy · 10:15', name: 'Batido de leche, cacao y fresas', items: ['Leche ≈ 300 ml', 'Cacao', 'Fresas'], kcal: 310, range: '270–350', conf: 'alta', c: 55, p: 30, f: 15, img: 'm2', status: 'pending' },
+    { id: 'r3', who: 'irene', t: 'Comida', time: 'hoy · 14:10', name: 'Ensalada de quinoa con atún', items: ['Quinoa ≈ 60 g', 'Atún', 'Tomate y pepino', 'Aceite de oliva'], kcal: 470, range: '400–540', conf: 'media', c: 42, p: 28, f: 30, img: 'm3', status: 'pending' },
+    { id: 'r4', who: 'marta', t: 'Cena', time: 'ayer · 21:30', name: 'Tortilla francesa con pan y fruta', items: ['Huevos (2)', 'Pan ≈ 60 g', 'Manzana'], kcal: 450, range: '400–510', conf: 'alta', c: 45, p: 25, f: 30, img: 'm4', status: 'pending' },
+  ];
+  C.NUTRI_TEAM = {
+    paula: { plan: 'Semana de carga', adherence: 82, kcalIn: 1890, kcalTarget: 2650, ea: 'Vigilar', eaVal: '28,6' },
+    lucia: { plan: 'Mantenimiento', adherence: 91, kcalIn: 2580, kcalTarget: 2600, ea: 'Adecuada', eaVal: '45,1' },
+    ane: { plan: 'Bloque de volumen', adherence: 95, kcalIn: 3150, kcalTarget: 3100, ea: 'Adecuada', eaVal: '46,8' },
+    marta: { plan: 'Pretemporada triatlón', adherence: 79, kcalIn: 2420, kcalTarget: 2750, ea: 'Vigilar', eaVal: '38,2' },
+    irene: { plan: 'Recuperación de peso', adherence: 70, kcalIn: 1980, kcalTarget: 2400, ea: 'Vigilar', eaVal: '33,4' },
+    carla: { plan: 'Aumento de disponibilidad', adherence: 64, kcalIn: 1850, kcalTarget: 2700, ea: 'Baja', eaVal: '24,9' },
+  };
+  // Una sesión ya creada en Cyclica por la entrenadora (convive con las importadas)
+  const d17 = C.paula.days.find((x) => x.date === '2026-12-17');
+  if (d17 && d17.training) Object.assign(d17.training, { source: 'Cyclica', by: 'Itziar Gómez', title: 'Tempo 3 × 10′ a ritmo umbral' });
+})();
